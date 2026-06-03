@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0">
+<title>Fireball Dodge</title>
+
+<style>
+
+body{
+    margin:0;
+    overflow:hidden;
+    background:#888;
+    font-family:Arial, sans-serif;
+}
+
+#menu{
+    position:absolute;
+    width:100%;
+    height:100%;
+    gap:30px;
+
+    display:flex;
+    justify-content:center;
+    align-items:center;
+}
+
+#menuBox{
+    background:white;
+    padding:40px;
+    width:350px;
+
+    text-align:center;
+    border-radius:10px;
+}
+
+#record{
+    margin-top:20px;
+    color:#666;
+    font-size:14px;
+}
+
+#lastRecord{
+
+    margin-top:10px;
+
+    color:#666;
+
+    font-size:14px;
+
+}
+
+button{
+    padding:12px 30px;
+    font-size:18px;
+    cursor:pointer;
+}
+
+canvas{
+    display:none;
+    background:#d8d8d8;
+}
+
+#levelBox{
+
+    background:white;
+
+    padding:25px;
+
+    border-radius:10px;
+
+    width:220px;
+
+    font-size:14px;
+
+    line-height:1.8;
+
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="menu">
+<div id="levelBox">
+
+    <h3>난이도 표</h3>
+
+    <p>0~19초 : 1단계</p>
+
+    <p>20~59초 : 2단계</p>
+
+    <p>1:00~1:29 : 3단계</p>
+
+    <p>1:30~1:59 : 4단계</p>
+
+    <p>2:00~2:29 : 5단계</p>
+
+    <p>2:30+ : 6단계</p>
+
+</div>
+    <div id="menuBox">
+
+        <h1>FIREBALL DODGE</h1>
+
+        <button onclick="startGame()">
+            시작하기
+        </button>
+
+        <div id="record">
+            최고 기록 : 0분 00초
+        </div>
+        <div id="lastRecord">
+    마지막 기록 : 0분 00초
+</div>
+
+    </div>
+
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+if(window.innerWidth < 700){
+
+    canvas.width = window.innerWidth * 0.95;
+
+}else{
+
+    canvas.width = window.innerWidth * 0.7;
+
+}
+canvas.height = window.innerHeight;
+canvas.style.position = "absolute";
+
+canvas.style.left = "50%";
+
+canvas.style.transform = "translateX(-50%)";
+
+const player = {
+
+    width:
+    window.innerWidth < 700
+    ? 43
+    : 60,
+
+    height:
+    window.innerWidth < 700
+    ? 43
+    : 60,
+
+    x:200,
+
+    y:0,
+
+    speed:7
+};
+
+const floorHeight = 80;
+
+player.y =
+canvas.height -
+floorHeight -
+player.height;
+
+let leftPressed = false;
+let rightPressed = false;
+let fireballs = [];
+
+let startTime = 0;
+
+let elapsedSeconds = 0;
+
+let spawnTimer = 0;
+let level = 1;
+let previousLevel = 1;
+
+let levelMessageTimer = 0;
+let specialTimer = 0;
+
+let nextSpecialSpawn = 180;
+let touchX = null;
+let finalScore = 0;
+let lastRecord =
+localStorage.getItem("lastRecord") || 0;
+let gameOver = false;
+
+let gameOverTime = 0;
+
+let explosion = null;
+
+let bestRecord =
+localStorage.getItem("bestRecord") || 0;
+document.getElementById("record").innerText =
+"최고 기록 : " +
+Math.floor(bestRecord/60) +
+"분 " +
+String(bestRecord%60).padStart(2,"0") +
+"초";
+
+document.getElementById("lastRecord").innerText =
+"마지막 기록 : " +
+Math.floor(lastRecord/60) +
+"분 " +
+String(lastRecord%60).padStart(2,"0") +
+"초";
+
+document.addEventListener("keydown",(e)=>{
+
+    if(e.key==="ArrowLeft"){
+        leftPressed=true;
+    }
+
+    if(e.key==="ArrowRight"){
+        rightPressed=true;
+    }
+
+});
+
+document.addEventListener("keyup",(e)=>{
+
+    if(e.key==="ArrowLeft"){
+        leftPressed=false;
+    }
+
+    if(e.key==="ArrowRight"){
+        rightPressed=false;
+    }
+
+});
+canvas.addEventListener("touchstart",(e)=>{
+
+    touchX =
+    e.touches[0].clientX;
+
+});
+canvas.addEventListener("touchmove",(e)=>{
+
+    touchX =
+    e.touches[0].clientX;
+
+});
+
+function startGame(){
+
+    document.getElementById("menu").style.display="none";
+
+    canvas.style.display="block";
+
+    fireballs = [];
+    specialTimer = 0;
+
+nextSpecialSpawn =
+120 + Math.random()*180;
+
+    gameOver = false;
+
+    explosion = null;
+
+    player.x =
+(canvas.width - player.width) / 2;
+
+    startTime = Date.now();
+
+if(!gameStarted){
+
+    gameStarted = true;
+
+    gameLoop();
+
+}
+}
+function update(){
+player.speed =
+7 + (level * 0.3);
+    if(leftPressed){
+        player.x -= player.speed;
+    }
+
+    if(rightPressed){
+        player.x += player.speed;
+    }
+    if(touchX !== null){
+
+    player.x =
+(
+touchX -
+canvas.getBoundingClientRect().left
+) * 1.15
+-
+player.width / 2;
+
+}
+
+    if(player.x < 0){
+        player.x = 0;
+    }
+
+    if(player.x + player.width > canvas.width){
+        player.x = canvas.width - player.width;
+    }
+    if(!gameOver){
+
+    elapsedSeconds =
+    Math.floor(
+    (Date.now() - startTime) / 1000
+    );
+
+}
+if(elapsedSeconds < 20){
+
+    level = 1;
+
+}else if(elapsedSeconds < 60){
+
+    level = 2;
+
+}else{
+
+    level =
+    Math.floor(
+        (elapsedSeconds - 60) / 30
+    ) + 3;
+
+}
+if(level > previousLevel){
+
+    levelMessageTimer = 60;
+
+    previousLevel = level;
+
+}
+
+spawnTimer++;
+
+if(
+spawnTimer >
+Math.max(4, 20 - level * 2)
+){
+
+    let count =
+Math.min(
+1 + Math.floor(level/2),
+4
+);
+
+for(let n=0;n<count;n++){
+
+    fireballs.push({
+
+        x: Math.random() * canvas.width,
+
+        y: -30,
+
+        radius: 15,
+
+        speed: 6 + (level * 2)
+
+    });
+
+}
+
+    spawnTimer = 0;
+}
+
+for(let i = fireballs.length - 1; i >= 0; i--){
+
+    fireballs[i].y += fireballs[i].speed;
+    if(!gameOver){
+
+    let f = fireballs[i];
+
+    if(
+        f.x > player.x &&
+        f.x < player.x + player.width &&
+        f.y + f.radius > player.y &&
+        f.y - f.radius < player.y + player.height
+    ){
+
+        gameOver = true;
+        finalScore = elapsedSeconds;
+        lastRecord = finalScore;
+
+localStorage.setItem(
+    "lastRecord",
+    lastRecord
+);
+
+document.getElementById("lastRecord").innerText =
+"마지막 기록 : " +
+Math.floor(lastRecord/60) +
+"분 " +
+String(lastRecord%60).padStart(2,"0") +
+"초";
+
+        gameOverTime = Date.now();
+
+        explosion = {
+
+    x: player.x + player.width/2,
+
+    y: player.y + player.height/2,
+
+    radius: 40
+
+};
+
+        if(elapsedSeconds > bestRecord){
+
+            bestRecord = elapsedSeconds;
+
+            localStorage.setItem(
+                "bestRecord",
+                bestRecord
+            );
+
+            document.getElementById("record").innerText =
+            "최고 기록 : " +
+            Math.floor(bestRecord/60) +
+            "분 " +
+            String(bestRecord%60).padStart(2,"0") +
+            "초";
+        }
+
+    }
+
+}
+
+    if(
+fireballs[i].y >=
+canvas.height - floorHeight
+){
+
+        fireballs.splice(i,1);
+
+    }
+
+}
+if(level >= 5){
+
+    specialTimer++;
+
+    if(
+        specialTimer >
+        nextSpecialSpawn
+    ){
+
+        fireballs.push({
+
+            x:
+            Math.random() *
+            canvas.width,
+
+            y:-30,
+
+            radius:11,
+
+            speed:
+            (6 + level*2)
+            * 1.5,
+
+            special:true
+
+        });
+
+        specialTimer = 0;
+
+        nextSpecialSpawn =
+        120 +
+        Math.random()*180;
+
+    }
+
+}
+if(gameOver){
+
+    if(Date.now() - gameOverTime > 3000){
+
+        canvas.style.display = "none";
+
+        document.getElementById("menu").style.display = "flex";
+
+        return;
+    }
+
+}
+}
+
+function draw(){
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // 바닥
+    ctx.fillStyle="black";
+    ctx.fillRect(
+    0,
+    canvas.height-floorHeight,
+    canvas.width,
+    floorHeight
+);
+
+    // 플레이어
+    if(!gameOver){
+
+    ctx.fillStyle="blue";
+
+    ctx.fillRect(
+        player.x,
+        player.y,
+        player.width,
+        player.height
+    );
+
+}
+    ctx.fillStyle="black";
+
+ctx.font = "24px Arial";
+
+let minutes =
+Math.floor(elapsedSeconds / 60);
+
+let seconds =
+elapsedSeconds % 60;
+
+ctx.fillText(
+    "시간 : " +
+    minutes +
+    "분 " +
+    String(seconds).padStart(2,"0") +
+    "초",
+    20,
+    40
+);
+ctx.textAlign = "left";
+ctx.fillText(
+    "레벨 : " + level,
+    30,
+    70
+);
+ctx.textAlign = "right";
+
+let bestRecordY =
+window.innerWidth < 700
+? 70
+: 40;
+
+ctx.fillText(
+    "최고기록 : " +
+    Math.floor(bestRecord/60) +
+    "분 " +
+    String(bestRecord%60).padStart(2,"0") +
+    "초",
+    canvas.width - 20,
+    bestRecordY
+);
+
+ctx.textAlign = "left";
+for(let fireball of fireballs){
+
+    ctx.beginPath();
+
+    ctx.arc(
+        fireball.x,
+        fireball.y,
+        fireball.radius,
+        0,
+        Math.PI * 2
+    );
+if(fireball.special){
+
+    let gradient =
+    ctx.createRadialGradient(
+        fireball.x,
+        fireball.y,
+        2,
+        fireball.x,
+        fireball.y,
+        fireball.radius
+    );
+
+    gradient.addColorStop(
+        0,
+        "#ffd6ff"
+    );
+
+    gradient.addColorStop(
+        0.5,
+        "#d946ef"
+    );
+
+    gradient.addColorStop(
+        1,
+        "#7e22ce"
+    );
+
+    ctx.fillStyle = gradient;
+
+    ctx.fill();
+
+    continue;
+}
+    let gradient =
+ctx.createRadialGradient(
+    fireball.x,
+    fireball.y,
+    2,
+    fireball.x,
+    fireball.y,
+    fireball.radius
+);
+
+gradient.addColorStop(0,"yellow");
+gradient.addColorStop(0.5,"orange");
+gradient.addColorStop(1,"red");
+
+ctx.fillStyle = gradient;
+
+ctx.fill();
+
+}
+if(explosion){
+
+    ctx.beginPath();
+
+    ctx.arc(
+        explosion.x,
+        explosion.y,
+        explosion.radius,
+        0,
+        Math.PI*2
+    );
+
+    let gradient =
+    ctx.createRadialGradient(
+        explosion.x,
+        explosion.y,
+        10,
+        explosion.x,
+        explosion.y,
+        explosion.radius
+    );
+
+    gradient.addColorStop(0,"white");
+    gradient.addColorStop(0.3,"yellow");
+    gradient.addColorStop(0.7,"orange");
+    gradient.addColorStop(1,"red");
+
+    ctx.fillStyle = gradient;
+
+    ctx.fill();
+
+    if(explosion){
+
+    ctx.beginPath();
+
+    ctx.arc(
+        explosion.x,
+        explosion.y,
+        explosion.radius,
+        0,
+        Math.PI*2
+    );
+
+    let gradient =
+    ctx.createRadialGradient(
+        explosion.x,
+        explosion.y,
+        2,
+        explosion.x,
+        explosion.y,
+        explosion.radius
+    );
+
+    gradient.addColorStop(0,"yellow");
+    gradient.addColorStop(0.5,"orange");
+    gradient.addColorStop(1,"red");
+
+    ctx.fillStyle = gradient;
+
+    ctx.fill();
+
+}
+
+}
+if(gameOver){
+
+    ctx.fillStyle="black";
+
+    ctx.font="60px Arial";
+    ctx.save();
+    ctx.textAlign="center";
+
+    ctx.fillText(
+        "GAME OVER",
+        canvas.width/2,
+        canvas.height/2
+    );
+
+    ctx.font="28px Arial";
+
+    ctx.font="28px Arial";
+
+ctx.fillText(
+    "현재 기록 : " +
+    Math.floor(finalScore/60) +
+    "분 " +
+    String(finalScore%60).padStart(2,"0") +
+    "초",
+    canvas.width/2,
+    canvas.height/2 + 50
+);
+
+ctx.fillText(
+    "최고 기록 : " +
+    Math.floor(bestRecord/60) +
+    "분 " +
+    String(bestRecord%60).padStart(2,"0") +
+    "초",
+    canvas.width/2,
+    canvas.height/2 + 90
+);
+ctx.restore();
+}
+if(levelMessageTimer > 0){
+
+    ctx.save();
+
+    ctx.globalAlpha =
+    levelMessageTimer / 60;
+
+    ctx.font = "80px Arial";
+
+    ctx.fillStyle = "black";
+
+    ctx.textAlign = "center";
+
+    ctx.fillText(
+        "LEVEL " + level,
+        canvas.width/2,
+        canvas.height/3
+    );
+
+    ctx.restore();
+
+    levelMessageTimer--;
+
+}
+}
+let gameStarted = false;
+
+function gameLoop(){
+
+    update();
+
+    draw();
+
+    requestAnimationFrame(gameLoop);
+
+}
+
+</script>
+
+</body>
+</html>
